@@ -44,10 +44,11 @@ type GCPServices struct {
 // GCPRateLimiter implements cloud.RateLimiter.
 type GCPRateLimiter struct{}
 
-// credentialHeader is a helper struct used for determining the type of
-// GCP credentials from JSON data.
+// credentialHeader is a helper struct used for determining the type and
+// universe domain of GCP credentials from JSON data.
 type credentialHeader struct {
-	Type string `json:"type"`
+	Type           string `json:"type"`
+	UniverseDomain string `json:"universe_domain"`
 }
 
 // Accept blocks until the operation can be performed.
@@ -94,6 +95,12 @@ func defaultClientOptions(ctx context.Context, credentialsRef *infrav1.ObjectRef
 		header := &credentialHeader{}
 		if err := json.Unmarshal(rawData, header); err != nil {
 			return nil, fmt.Errorf("parsing gcp credential type from reference %s: %w", credentialsRef, err)
+		}
+
+		// Google Cloud Dedicated support: propagate the universe domain
+		// from the credential file so clients target the correct endpoints.
+		if header.UniverseDomain != "" {
+			opts = append(opts, option.WithUniverseDomain(header.UniverseDomain))
 		}
 
 		switch header.Type {
